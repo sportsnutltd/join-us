@@ -150,25 +150,38 @@ footer a{color:var(--navy)}
 </main>
 <footer>Sports Nut Swim School · <a href="https://www.sports-nut.co.uk">www.sports-nut.co.uk</a></footer>
 <script>
-(async function(){
+(function(){
+  const DATES = { d1: 'Sunday 13 December 2026', d2: 'Sunday 3 January 2027' };
   const t = document.getElementById('msgTitle'), m = document.getElementById('msg');
-  const q = new URLSearchParams(location.search), ref = q.get('ref'), a = q.get('a');
+  const q = new URLSearchParams(location.search), ref = q.get('ref');
+  const link = (a, text) => '<a href="' + location.pathname + '?ref=' + encodeURIComponent(ref) + '&a=' + a + '">' + text + '</a>';
+  const btn = (a, text, bg) => '<a href="' + location.pathname + '?ref=' + encodeURIComponent(ref) + '&a=' + a + '" style="display:inline-block;background:' + bg + ';color:#fff;padding:12px 18px;border-radius:10px;text-decoration:none;font-weight:700;margin:6px 4px">' + text + '</a>';
   const fail = () => { t.textContent = 'Sorry, something went wrong'; m.innerHTML = 'We couldn\'t record your reply. Please just reply to our email, or email <a href="mailto:info@sports-nut.co.uk">info@sports-nut.co.uk</a>.'; };
-  if (!ref || (a !== 'yes' && a !== 'no')) return fail();
-  t.textContent = 'Saving your reply…';
-  try {
-    const res = await fetch(APPS_SCRIPT_URL, { method: 'POST', body: JSON.stringify({ formType: 'academyRsvp', ref: ref, answer: a }) });
-    const out = await res.json();
-    if (!out.ok) return fail();
-    const other = location.pathname + '?ref=' + encodeURIComponent(ref) + '&a=' + (a === 'yes' ? 'no' : 'yes');
-    if (a === 'yes') {
-      t.textContent = 'Great – see you there! 🎉';
-      m.innerHTML = '<b>Sunday 13 December 2026, 3:00pm – 6:00pm</b><br>Davenies School, 73 Station Road, Beaconsfield HP9 1AA<br><br>Please arrive 10 minutes early to sign in. Bring a water bottle, a snack, and clean indoor shoes or flip-flops for poolside.<br><br><small>Plans changed? <a href="' + other + '">Tell us you can\'t come</a></small>';
-    } else {
-      t.textContent = 'Thanks for letting us know';
-      m.innerHTML = 'We\'re sorry you can\'t make it. We\'ll be in touch about any future opportunities.<br><br><small>Plans changed? <a href="' + other + '">Tell us you can come after all</a></small>';
-    }
-  } catch (e) { fail(); }
+  let a = q.get('a'); if (a === 'yes') a = 'd1';
+  if (!ref || ['d1','d2','no','none'].indexOf(a) < 0) return fail();
+  const details = '3:00pm – 6:00pm at Davenies School, 73 Station Road, Beaconsfield HP9 1AA<br><br>Please arrive 10 minutes early to sign in. Bring a water bottle, a snack, and clean indoor shoes or flip-flops for poolside.';
+  (async () => {
+    try {
+      const res = await fetch(APPS_SCRIPT_URL, { method: 'POST', body: JSON.stringify({ formType: 'academyRsvp', ref: ref, answer: a }) });
+      const out = await res.json();
+      if (!out.ok) return fail();
+      if (out.full) {
+        t.textContent = 'Sorry, that session is now full';
+        m.innerHTML = DATES[a] + ' has filled up. Can you make <b>' + DATES[out.other] + '</b> instead?<br><br>' +
+          btn(out.other, 'Yes, ' + DATES[out.other], '#2E9E5B') + btn('none', 'Sorry, I can\'t make it', '#1D2D60');
+      } else if (out.reserve) {
+        t.textContent = 'Thank you – you\'re on our reserve list';
+        m.innerHTML = 'Both of our sessions are now full, but we\'ve put you on our reserve list. We\'ll be in touch if a place comes up or we add another date.';
+      } else if (a === 'd1' || a === 'd2') {
+        const other = a === 'd1' ? 'd2' : 'd1';
+        t.textContent = 'Great – see you there! 🎉';
+        m.innerHTML = '<b>' + DATES[a] + '</b><br>' + details + '<br><br><small>Plans changed? ' + link(other, 'Switch to ' + DATES[other]) + ' · ' + link('none', 'I can\'t make it') + '</small>';
+      } else {
+        t.textContent = 'Thanks for letting us know';
+        m.innerHTML = 'We\'re sorry you can\'t make it. We\'ll be in touch about any future opportunities.<br><br><small>Change your mind? ' + link('d1', DATES.d1) + ' · ' + link('d2', DATES.d2) + '</small>';
+      }
+    } catch (e) { fail(); }
+  })();
 })();
 </script>
 </body>
