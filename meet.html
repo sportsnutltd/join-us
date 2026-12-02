@@ -250,7 +250,9 @@ footer a{color:var(--navy)}
       const out = await post({ formType: 'meetBook', id: chosen.id, name, email, phone, website: $('website').value });
       if (out.ok && out.when) {
         done('You\'re booked in! 🎉', '<b>' + esc(out.when) + '</b><br>' + esc(out.address) +
-          '<br><br>We\'ve emailed your confirmation to <b>' + esc(email) + '</b>. Please ask for Mark when you arrive. No paperwork needed – just bring clean indoor shoes or flip-flops for poolside.' +
+          (out.arrival ? '<br><br><b>When you arrive:</b> ' + esc(out.arrival) : '<br><br>Please head to the pool and ask for Mark.') +
+          (out.mobile ? '<br><br>Running late or can\'t find us? Call Mark on <a href="tel:' + esc(out.mobile.replace(/\s/g, '')) + '"><b>' + esc(out.mobile) + '</b></a>.' : '') +
+          '<br><br>No paperwork needed – just bring clean indoor shoes or flip-flops for poolside. We\'ve emailed your confirmation to <b>' + esc(email) + '</b>.' +
           '<br><br><small>If the email doesn\'t arrive in a few minutes, please check your junk folder.</small>');
       } else if (out.ok) {
         done('Thank you', 'Your request has been received.');
