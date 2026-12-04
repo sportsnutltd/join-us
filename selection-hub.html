@@ -39,8 +39,10 @@ h1.t{font-size:clamp(30px,3.6vw,56px);font-weight:900;font-style:italic;text-tra
 .hero>div{position:relative}
 .hero h1.t{color:#fff;text-shadow:0 2px 10px rgba(0,0,0,.3)}
 .hero .mins{color:#DCE4F7;margin:0}
-.photo{width:100%;border-radius:18px;display:block;box-shadow:0 6px 18px rgba(29,45,96,.15);object-fit:cover}
+.photo{width:100%;border-radius:18px;display:block;box-shadow:0 6px 18px rgba(29,45,96,.15);object-fit:cover;max-height:34vh}
 .pcol{display:flex;flex-direction:column;gap:14px}
+.cols.wide{grid-template-columns:minmax(0,1fr) minmax(320px,44%)}
+.cols.wide .photo{max-height:56vh}
 .challenge{background:var(--red);color:#fff;border-radius:18px;padding:16px 24px;font-weight:900;font-style:italic;font-size:clamp(22px,2.6vw,42px);text-transform:uppercase;display:inline-block;margin:6px 0 16px}
 ul.pts{font-size:clamp(18px,1.9vw,32px);font-weight:600;line-height:1.45;margin:0 0 10px;padding-left:1.2em}
 ul.pts li{margin:4px 0}
@@ -335,34 +337,35 @@ function render(){
   document.querySelectorAll('nav button').forEach(b => b.onclick = () => go(Number(b.dataset.i)));
   const sec = SECTIONS[cur];
   const ph = PHOTOS[sec.id];
-  let h = '<div class="hero"' + (ph ? ' style="background-image:url(' + ph.src + ');background-position:' + ph.pos + '"' : '') + '><div><h1 class="t">' + esc(sec.title) + '</h1><div class="mins">' + (cur+1) + ' of ' + SECTIONS.length + ' · ' + sec.mins + ' minutes</div></div></div>';
+  const pimg = ph ? '<img class="photo" src="' + ph.src + '" alt="">' : '';
+  let h = '<h1 class="t">' + esc(sec.title) + '</h1><div class="mins">' + (cur+1) + ' of ' + SECTIONS.length + ' · ' + sec.mins + ' minutes</div>';
   const pts = sec.points ? '<ul class="pts">' + sec.points.map(p => '<li>' + esc(p) + '</li>').join('') + '</ul>' : '';
   const ch = sec.challenge ? '<div class="challenge">' + esc(sec.challenge) + '</div>' : '';
 
   if (sec.kind === 'slide' || sec.kind === 'break'){
-    const side = sec.id === 'welcome' ? '<div class="pcol"><img class="photo" src="' + XIMG.awards + '" alt="A swimmer ready for action"><img src="' + XIMG.bba + '" alt="Buckinghamshire Business Awards 2022" style="width:70%;margin:0 auto;display:block;border-radius:12px;background:#fff"></div>' : '';
-    h += '<div class="cols"><div>' + pts + '</div>' + (sec.timer ? timerHtml(sec) : side) + '</div>';
+    const side = '<div class="pcol">' + pimg + (sec.timer ? timerHtml(sec) : '') + (sec.id === 'welcome' ? '<img src="' + XIMG.bba + '" alt="Buckinghamshire Business Awards 2022" style="width:65%;margin:0 auto;display:block;border-radius:12px;background:#fff">' : '') + '</div>';
+    h += '<div class="cols' + (sec.timer ? '' : ' wide') + '"><div>' + pts + '</div>' + side + '</div>';
   } else if (sec.kind === 'values'){
     h += '<p style="font-size:clamp(18px,1.6vw,26px);font-weight:700;margin:0 0 16px">It\'s important to understand what really makes us tick!</p><div class="vals">' +
       '<div class="card"><h3>Vision</h3><p>To empower our swimming community to take on challenges in and out of the pool and to make a difference in the world.</p></div>' +
       '<div class="card"><h3>Mission</h3><p>To create a community that works together to help and encourage our swimmers in and out of the water.</p></div>' +
-      '<div class="card"><h3>Aims</h3><p>To be a supportive, kind community that looks after each other · To create a safe, fun and engaging scheme of work that boosts confidence in and out of the water · To support everyone in the Sports Nut community to achieve their best · To allow super swimmers to pass on their love of swimming to their families.</p></div>' +
+      '<div class="card"><h3>Aims</h3><p>To be a supportive, kind community that looks after each other · To create a safe, fun and engaging scheme of work that boosts confidence in and out of the water · To support everyone in the Sports Nut community to achieve their best · To allow super swimmers to pass on their love of swimming to their families.</p></div>' + (pimg ? '<img class="photo" src="' + ph.src + '" alt="" style="height:100%;max-height:none;min-height:200px">' : '') +
       '<div class="card" style="grid-column:1/-1"><h3>Values</h3><p>We build confidence and competence with positivity and kindness · We give individual attention to ensure all our swimmers progress · We go the extra mile to make it easy for parents · We always strive to do our best · We care beyond the pool and pitch.</p></div></div>';
   } else if (sec.kind === 'pairs' || sec.kind === 'cards'){
     const reuse = sec.reuse && pairsBy[sec.reuse];
     let btns = '<div class="row">' + (sec.reuse ? '<span class="note">Same pairs as ' + esc(SECTIONS.find(s => s.id === sec.reuse).title) + '</span>' : '<button class="btn red" id="pickBtn">🔀 Pick pairs</button>');
     if (sec.kind === 'cards' && pairsBy[sec.id]) btns += '<button class="btn" id="dealBtn">🃏 ' + (cardsBy[sec.id] ? (sec.deck === 'skills' ? 'Swap round – new cards' : 'New situations') : (sec.deck === 'skills' ? 'Deal Skill Cards' : 'Pick situations')) + '</button>';
     btns += '</div>';
-    h += ch + '<div class="cols"><div>' + pts + btns + '<div id="pairsWrap">' + pairsHtml(sec, sec.kind === 'cards') + '</div>' + (sec.reuse && !reuse ? '' : '') + '</div>' + timerHtml(sec) + '</div>';
+    h += ch + '<div class="cols"><div>' + pts + btns + '<div id="pairsWrap">' + pairsHtml(sec, sec.kind === 'cards') + '</div>' + (sec.reuse && !reuse ? '' : '') + '</div><div class="pcol">' + pimg + timerHtml(sec) + '</div></div>';
   } else if (sec.kind === 'words'){
     h += ch + '<div class="cols"><div>' + pts + '<div class="row"><button class="btn red" id="pickBtn">🔀 Pick pairs</button><button class="btn" id="topBtn">' + (showTop ? '☁ Show word cloud' : '🏆 Show top 10') + '</button><button class="btn ghost" id="clearW">Clear words</button><span class="note" id="wCount"></span><span class="msg bad" id="wErr"></span></div>' +
-      '<div id="pairsWrap">' + pairsHtml(sec, false) + '</div><div class="card" style="margin-top:16px"><div id="cloud"></div></div></div>' + timerHtml(sec) + '</div>';
+      '<div id="pairsWrap">' + pairsHtml(sec, false) + '</div><div class="card" style="margin-top:16px"><div id="cloud"></div></div></div><div class="pcol">' + pimg + timerHtml(sec) + '</div></div>';
   } else if (sec.kind === 'interviews'){
     const o = interview.order;
-    h += '<div class="cols"><div>' + pts + QUESTIONS.map((q, i) => '<div class="q">' + (i+1) + '. ' + esc(q) + '</div>').join('') + '</div><div>' +
+    h += '<div class="cols"><div>' + pts + QUESTIONS.map((q, i) => '<div class="q">' + (i+1) + '. ' + esc(q) + '</div>').join('') + '</div><div class="pcol">' + pimg +
       '<div class="card"><div class="row" style="margin-bottom:10px"><button class="btn red" id="ordBtn">🔀 Pick interview order</button>' + (o.length ? '<button class="btn" id="nextInt">Next person ›</button>' : '') + '</div>' +
       '<div class="order">' + (o.length ? o.map((n, i) => '<div class="' + (i === interview.at ? 'now' : i < interview.at ? 'past' : '') + '">' + (i+1) + '. ' + esc(n) + '</div>').join('') : '<p class="note">Press the button to pick a random order.</p>') + '</div></div>' +
-      '<div style="margin-top:16px">' + timerHtml(sec) + '</div></div></div>';
+      timerHtml(sec) + '</div></div>';
   } else if (sec.kind === 'close'){
     h += '<div class="cols"><div><div class="challenge">Thank you for coming!</div><ul class="pts"><li>The selection process</li><li>Communication timeline</li><li>Possible outcomes: an Academy place, the reserve list, or an invitation to a future group</li><li>If you\'re offered a place…</li><li>The Academy begins in January 2027</li><li>Questions?</li></ul></div>' +
       '<div class="pcol"><img class="photo" src="' + XIMG.medal + '" alt="A proud swimmer with his award" style="max-height:260px">' + '<div class="card"><h3 style="margin:0 0 8px;color:var(--red);font-style:italic;font-weight:900;text-transform:uppercase">What we hope you take away from today</h3><ul class="pts" style="font-size:clamp(16px,1.4vw,24px)"><li>Build confidence</li><li>Gain interview experience</li><li>Meet new, like-minded people</li><li>Learn more about coaching</li><li>Understand what makes a great role model</li><li>Step outside your comfort zone</li></ul></div></div></div>';
