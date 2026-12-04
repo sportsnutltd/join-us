@@ -23,18 +23,21 @@ p{margin:6px 0}
 input,select{font:inherit;font-size:20px;border:2px solid var(--line);border-radius:12px;padding:12px;color:var(--navy);width:100%}
 input:focus{outline:none;border-color:var(--sky)}
 button{font:inherit;cursor:pointer;border:0;border-radius:12px;font-weight:800}
-.plus{background:var(--navy);color:#fff;padding:0 22px;font-size:20px;flex:none}
+.plus{background:var(--red);color:#fff;padding:0 24px;font-size:20px;flex:none}
 .chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px;min-height:20px}
-.chip{background:var(--pale);border:2px solid var(--line);border-radius:999px;padding:8px 8px 8px 14px;font-weight:700;display:flex;align-items:center;gap:6px}
-.chip button{background:none;color:var(--muted);font-size:20px;line-height:1;padding:0 4px}
-.send{width:100%;background:var(--red);color:#fff;font-size:24px;font-style:italic;text-transform:uppercase;font-weight:900;padding:16px;margin-top:16px}
-.send:disabled{opacity:.5}
-.count{font-weight:800}
-.msg{font-weight:800;margin-top:10px;text-align:center}
+.chip{border-radius:999px;padding:8px 14px;font-weight:700;border:2px solid var(--line);background:var(--pale)}
+.chip.ok{border-color:#BFE3CC;background:#EEF8F2}
+.chip.ok::before{content:'✓ ';color:var(--green)}
+.chip.wait{opacity:.6}
+.chip.bad{border-color:var(--red);background:#FDECEC}
+.count{font-size:34px;font-weight:900;line-height:1}
+.msg{font-weight:800;margin-top:10px}
 .msg.good{color:var(--green)} .msg.bad{color:var(--red)}
+.retry{background:var(--navy);color:#fff;padding:10px 14px;font-size:15px;margin-top:8px}
 .setup{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .setup label{font-weight:700;font-size:14px;display:block;margin-bottom:4px}
 .setup select{font-size:16px;padding:10px}
+a{color:var(--navy)}
 </style>
 </head>
 <body>
@@ -42,19 +45,19 @@ button{font:inherit;cursor:pointer;border:0;border-radius:12px;font-weight:800}
 <main>
   <div class="card">
     <h1>Your words</h1>
-    <p>With your partner, think of words that describe a <b>great coach</b>. Add them one at a time, then press <b>Send</b>. They'll appear on the big screen!</p>
-    <div class="add"><input id="w" maxlength="30" placeholder="e.g. Patient" autocomplete="off" autocapitalize="sentences" enterkeyhint="done"><button class="plus" id="addBtn" type="button">Add</button></div>
-    <div class="chips" id="chips"></div>
-    <p class="note"><span class="count" id="cnt">0</span> words ready to send · aim for 20!</p>
-    <button class="send" id="send" type="button" disabled>Send our words</button>
+    <p>With your partner, think of words that describe a <b>great coach</b>. Type each word and press <b>Add</b> – it goes straight to Mark's screen.</p>
+    <div class="add"><input id="w" maxlength="30" placeholder="e.g. Patient" autocomplete="off" autocapitalize="sentences" enterkeyhint="send"><button class="plus" id="addBtn" type="button">Add</button></div>
     <div class="msg" id="msg"></div>
+    <div style="display:flex;align-items:baseline;gap:10px;margin-top:16px"><span class="count" id="cnt">0</span><span class="note">of 20 words added</span></div>
+    <div class="chips" id="chips"></div>
+    <p class="note" style="margin-top:12px">Spelt one wrong? Just add it again correctly and tell Mark.</p>
   </div>
   <div class="card">
     <div class="setup">
       <div><label for="tab">This tablet</label><select id="tab"></select></div>
       <div><label for="sess">Selection Day</label><select id="sess"><option value="d1">13 December 2026</option><option value="d2">3 January 2027</option></select></div>
     </div>
-    <p class="note" style="margin-top:10px">Set by Sports Nut – please leave these as they are.</p>
+    <p class="note" style="margin-top:10px">Set by Sports Nut – please leave these as they are. <a href="#" id="fresh">Start a new list</a></p>
   </div>
 </main>
 <script>
@@ -62,40 +65,53 @@ button{font:inherit;cursor:pointer;border:0;border-radius:12px;font-weight:800}
   const $ = id => document.getElementById(id);
   const get = (k, d) => { try { const v = localStorage.getItem('sdw_' + k); return v == null ? d : v; } catch(e){ return d; } };
   const set = (k, v) => { try { localStorage.setItem('sdw_' + k, v); } catch(e){} };
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
   for (let i = 1; i <= 8; i++) $('tab').insertAdjacentHTML('beforeend', '<option>Tablet ' + i + '</option>');
   $('tab').value = get('tab', 'Tablet 1'); $('sess').value = get('sess', 'd1');
-  $('tab').onchange = () => set('tab', $('tab').value); $('sess').onchange = () => set('sess', $('sess').value);
-  let words = [];
-  try { words = JSON.parse(get('draft', '[]')) || []; } catch(e){ words = []; }
-  const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+  // list of {w, s} where s = 'ok' (sent) | 'wait' (sending) | 'bad' (not sent)
+  let list = [];
+  const key = () => 'list_' + $('sess').value;
+  function load(){ try { list = JSON.parse(get(key(), '[]')) || []; } catch(e){ list = []; } list.forEach(x => { if (x.s === 'wait') x.s = 'bad'; }); }
+  function save(){ set(key(), JSON.stringify(list)); }
   function draw(){
-    $('chips').innerHTML = words.map((w, i) => '<span class="chip">' + esc(w) + '<button type="button" data-i="' + i + '" aria-label="Remove ' + esc(w) + '">×</button></span>').join('');
-    $('chips').querySelectorAll('button').forEach(b => b.onclick = () => { words.splice(Number(b.dataset.i), 1); draw(); });
-    $('cnt').textContent = words.length; $('send').disabled = !words.length;
-    set('draft', JSON.stringify(words));
+    $('chips').innerHTML = list.map(x => '<span class="chip ' + x.s + '">' + esc(x.w) + '</span>').join('');
+    $('cnt').textContent = list.filter(x => x.s === 'ok').length;
+    const bad = list.filter(x => x.s === 'bad').length;
+    if (bad){ $('msg').className = 'msg bad'; $('msg').innerHTML = bad + ' word' + (bad === 1 ? '' : 's') + ' not sent – check the Wi-Fi.<br><button class="retry" id="retry" type="button">Try again</button>'; $('retry').onclick = () => { list.forEach(x => { if (x.s === 'bad') x.s = 'wait'; }); draw(); pump(); }; }
+    else if (!list.some(x => x.s === 'wait') && $('msg').classList.contains('bad')) { $('msg').className = 'msg'; $('msg').textContent = ''; }
+    save();
+  }
+  let busy = false;
+  async function pump(){
+    if (busy) return; busy = true;
+    let x;
+    while ((x = list.find(y => y.s === 'wait'))){
+      try {
+        const r = await fetch(APPS_SCRIPT_URL, { method: 'POST', body: JSON.stringify({ formType: 'sdAddWords', session: $('sess').value, pair: $('tab').value, words: [x.w] }) });
+        const o = await r.json(); if (!o.ok) throw 0;
+        x.s = 'ok';
+      } catch(e){ list.forEach(y => { if (y.s === 'wait') y.s = 'bad'; }); draw(); break; }
+      draw();
+    }
+    busy = false;
   }
   function add(){
-    const parts = $('w').value.split(/[,\n]/).map(x => x.trim()).filter(Boolean);
-    parts.forEach(p => { if (words.length < 25 && !words.some(x => x.toLowerCase() === p.toLowerCase())) words.push(p.slice(0, 30)); });
-    $('w').value = ''; $('w').focus(); $('msg').textContent = ''; draw();
+    const parts = $('w').value.split(/[,\n]/).map(x => x.trim().slice(0, 30)).filter(Boolean);
+    let dup = '';
+    parts.forEach(p => {
+      if (list.some(x => x.w.toLowerCase() === p.toLowerCase())) dup = p;
+      else list.push({ w: p, s: 'wait' });
+    });
+    $('w').value = ''; $('w').focus();
+    $('msg').className = 'msg'; $('msg').textContent = dup ? '"' + dup + '" is already on your list.' : '';
+    draw(); pump();
   }
   $('addBtn').onclick = add;
   $('w').addEventListener('keydown', e => { if (e.key === 'Enter'){ e.preventDefault(); add(); } });
-  $('send').onclick = async () => {
-    if ($('w').value.trim()) add();
-    $('send').disabled = true; $('send').textContent = 'Sending…'; $('msg').textContent = '';
-    try {
-      const r = await fetch(APPS_SCRIPT_URL, { method: 'POST', body: JSON.stringify({ formType: 'sdAddWords', session: $('sess').value, pair: $('tab').value, words }) });
-      const o = await r.json();
-      if (!o.ok) throw 0;
-      $('msg').className = 'msg good'; $('msg').textContent = '✓ Sent ' + o.count + ' words – look at the big screen!';
-      words = []; draw();
-    } catch(e){
-      $('msg').className = 'msg bad'; $('msg').textContent = 'Not sent – check the Wi-Fi and try again. Your words are still here.';
-    }
-    $('send').textContent = 'Send our words'; $('send').disabled = !words.length;
-  };
-  draw();
+  $('tab').onchange = () => set('tab', $('tab').value);
+  $('sess').onchange = () => { set('sess', $('sess').value); load(); draw(); };
+  $('fresh').onclick = e => { e.preventDefault(); if (!confirm('Clear this tablet\'s list, ready for a new group? (Words already sent stay on Mark\'s screen.)')) return; list = []; draw(); };
+  load(); draw();
 })();
 </script>
 </body>

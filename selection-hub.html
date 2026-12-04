@@ -194,13 +194,13 @@ const SECTIONS = [
   { id:'welcome', title:'Welcome & Introduction', mins:10, kind:'slide', points:['My story','The Sports Nut story','Why we have introduced the Academy','Why we are different – Challenge!','The Comfort Zone','This will be a bit different – don\'t expect to sit here for 3 hours and listen to me talk!'] },
   { id:'values', title:'Vision, Mission, Aims & Values', mins:10, kind:'values' },
   { id:'ice', title:'Ice Breaker', mins:15, kind:'pairs', challenge:'Who inspired you – and why?!', points:['Introducing the Pairs Picker!','5 minute chat with your partner','Present your partner\'s inspirational choice!','Questions?!','Find your partner and GO!'], timer:5 },
-  { id:'coach', title:'What makes a great coach?', mins:15, kind:'words', challenge:'Come up with 20 words to describe a great coach', points:['Draw on your answers from your application and your experience','Type your words on your pair\'s tablet','We\'ll find the most popular 10 at the end'], timer:10 },
+  { id:'coach', title:'What makes a great coach?', mins:15, kind:'words', challenge:'Come up with 20 words to describe a great coach', points:['Draw on your answers from your application and your experience','Add your words on your tablet one at a time – they stay hidden until Mark reveals them','We\'ll find the most popular 10 at the end'], timer:10 },
   { id:'skill', title:'Coaching Challenge', mins:20, kind:'cards', deck:'skills', challenge:'Can you teach your partner a new skill?', points:['Grab your Skill Card','Use any equipment you want','After 10 minutes, swap round and get another Skill Card'], timer:10 },
   { id:'break', title:'Break', mins:10, kind:'break', points:['Grab a drink and a snack','Next: Poolside Observation – please change into clean indoor shoes or flip-flops'], timer:10 },
   { id:'obs', title:'Poolside Observation', mins:30, kind:'pairs', challenge:'Observe a 20-minute session and create an observation sheet. Anything goes!', points:['Observation sheet – what are you looking for?!','Pairs mini presentation after the session'], timer:20 },
   { id:'obsd', title:'Observation Discussion', mins:20, kind:'pairs', reuse:'obs', challenge:'Present what you spotted!', points:['Each pair: a mini presentation of your observation sheet','What did great coaching look like?'], timer:3, timerLbl:'Each pair' },
   { id:'scen', title:'Scenario Workshop', mins:20, kind:'cards', deck:'scen', challenge:'Can you stay calm under pressure?', points:['It\'s important to be adaptable on poolside','You\'ll face different situations all the time – can you deal with the problem calmly and professionally?','Discuss your situation, then present it to the group'], timer:8 },
-  { id:'int', title:'Mini Interviews', mins:30, kind:'interviews', points:['Prepared questions – there\'s no worse feeling than being put on the spot!'], timer:3, timerLbl:'Each interview' },
+  { id:'int', title:'Mini Interviews', mins:30, kind:'interviews', points:['Prepared questions – there\'s no worse feeling than being put on the spot!','Interviews in pairs (and one group of three)'], timer:7, timerLbl:'Each interview' },
   { id:'close', title:'Questions & Next Steps', mins:5, kind:'close' }
 ];
 
@@ -214,6 +214,7 @@ let pairsBy = store.get('pairsBy', {});        // section id -> [[names]]
 let cardsBy = store.get('cardsBy', {});        // section id -> [card per pair]
 let usedCards = store.get('usedCards', {});    // deck -> [cards used]
 let interview = store.get('interview', { order: [], at: -1 });
+if (interview.order.length && !Array.isArray(interview.order[0])) interview = { order: [], at: -1 };   // older single-person order
 let done = store.get('done', {});
 
 /* ---------------- timer ---------------- */
@@ -301,7 +302,7 @@ function dealCards(sec){
 }
 
 /* ---------------- words ---------------- */
-let wordsTimer = null, showTop = false, lastWords = [];
+let wordsTimer = null, showTop = false, lastWords = [], revealed = false;
 function norm(w){ return w.toLowerCase().replace(/[^a-z0-9' -]/g, '').replace(/\s+/g, ' ').trim(); }
 function tally(words){
   const c = {};
@@ -313,6 +314,13 @@ function drawWords(){
   const el = $('cloud'); if (!el) return;
   const t = tally(lastWords);
   $('wCount').textContent = lastWords.length + ' word' + (lastWords.length === 1 ? '' : 's') + ' received';
+  if (!revealed){
+    el.className = '';
+    el.innerHTML = '<div style="text-align:center;padding:30px 10px"><div style="font-size:clamp(60px,7vw,120px);font-weight:900;line-height:1">' + lastWords.length + '</div>' +
+      '<div style="font-size:clamp(20px,2vw,32px);font-weight:800">word' + (lastWords.length === 1 ? '' : 's') + ' received so far</div>' +
+      '<p class="note" style="font-size:16px;margin-top:10px">Hidden for now – press <b>Reveal words</b> when every group has finished.</p></div>';
+    return;
+  }
   if (showTop){
     el.innerHTML = t.length ? '<ol class="top">' + t.slice(0, 10).map(([w, n]) => '<li>' + esc(cap(w)) + ' <small>×' + n + '</small></li>').join('') + '</ol>' : '<p class="note">No words yet.</p>';
     el.className = ''; return;
@@ -358,13 +366,13 @@ function render(){
     btns += '</div>';
     h += ch + '<div class="cols"><div>' + pts + btns + '<div id="pairsWrap">' + pairsHtml(sec, sec.kind === 'cards') + '</div>' + (sec.reuse && !reuse ? '' : '') + '</div><div class="pcol">' + pimg + timerHtml(sec) + '</div></div>';
   } else if (sec.kind === 'words'){
-    h += ch + '<div class="cols"><div>' + pts + '<div class="row"><button class="btn red" id="pickBtn">🔀 Pick pairs</button><button class="btn" id="topBtn">' + (showTop ? '☁ Show word cloud' : '🏆 Show top 10') + '</button><button class="btn ghost" id="clearW">Clear words</button><span class="note" id="wCount"></span><span class="msg bad" id="wErr"></span></div>' +
+    h += ch + '<div class="cols"><div>' + pts + '<div class="row"><button class="btn red" id="pickBtn">🔀 Pick pairs</button><button class="btn green" id="revBtn">' + (revealed ? '🙈 Hide words' : '👀 Reveal words') + '</button><button class="btn" id="topBtn">' + (showTop ? '☁ Show word cloud' : '🏆 Show top 10') + '</button><button class="btn ghost" id="clearW">Clear words</button><span class="note" id="wCount"></span><span class="msg bad" id="wErr"></span></div>' +
       '<div id="pairsWrap">' + pairsHtml(sec, false) + '</div><div class="card" style="margin-top:16px"><div id="cloud"></div></div></div><div class="pcol">' + pimg + timerHtml(sec) + '</div></div>';
   } else if (sec.kind === 'interviews'){
     const o = interview.order;
     h += '<div class="cols"><div>' + pts + QUESTIONS.map((q, i) => '<div class="q">' + (i+1) + '. ' + esc(q) + '</div>').join('') + '</div><div class="pcol">' + pimg +
-      '<div class="card"><div class="row" style="margin-bottom:10px"><button class="btn red" id="ordBtn">🔀 Pick interview order</button>' + (o.length ? '<button class="btn" id="nextInt">Next person ›</button>' : '') + '</div>' +
-      '<div class="order">' + (o.length ? o.map((n, i) => '<div class="' + (i === interview.at ? 'now' : i < interview.at ? 'past' : '') + '">' + (i+1) + '. ' + esc(n) + '</div>').join('') : '<p class="note">Press the button to pick a random order.</p>') + '</div></div>' +
+      '<div class="card"><div class="row" style="margin-bottom:10px"><button class="btn red" id="ordBtn">🔀 Pick interview pairs</button>' + (o.length ? '<button class="btn" id="nextInt">Next pair ›</button>' : '') + '</div>' +
+      '<div class="order">' + (o.length ? o.map((g, i) => '<div class="' + (i === interview.at ? 'now' : i < interview.at ? 'past' : '') + '">' + (i+1) + '. ' + g.map(esc).join(' &amp; ') + '</div>').join('') : '<p class="note">Press the button to pick the interview pairs and their order.</p>') + '</div></div>' +
       timerHtml(sec) + '</div></div>';
   } else if (sec.kind === 'close'){
     h += '<div class="cols"><div><div class="challenge">Thank you for coming!</div><ul class="pts"><li>The selection process</li><li>Communication timeline</li><li>Possible outcomes: an Academy place, the reserve list, or an invitation to a future group</li><li>If you\'re offered a place…</li><li>The Academy begins in January 2027</li><li>Questions?</li></ul></div>' +
@@ -376,13 +384,14 @@ function render(){
   if ($('dealBtn')) $('dealBtn').onclick = () => dealCards(sec);
   if (sec.kind === 'words'){
     drawWords(); pollWords(); wordsTimer = setInterval(pollWords, 4000);
-    $('topBtn').onclick = () => { showTop = !showTop; $('topBtn').textContent = showTop ? '☁ Show word cloud' : '🏆 Show top 10'; drawWords(); };
+    $('topBtn').onclick = () => { showTop = !showTop; if (showTop) revealed = true; $('topBtn').textContent = showTop ? '☁ Show word cloud' : '🏆 Show top 10'; $('revBtn').textContent = revealed ? '🙈 Hide words' : '👀 Reveal words'; drawWords(); };
+    $('revBtn').onclick = () => { revealed = !revealed; $('revBtn').textContent = revealed ? '🙈 Hide words' : '👀 Reveal words'; drawWords(); };
     $('clearW').onclick = () => {
       if (!confirm('Clear all the words for this Selection Day? (Use this after a practice run.)')) return;
       post({ formType: 'sdClearWords', pin, session }).then(o => { if (o.ok){ lastWords = []; drawWords(); } else alert(o.error === 'pin' ? 'The PIN in Set-up is wrong.' : 'Couldn\'t clear the words.'); }).catch(() => alert('Can\'t reach the internet.'));
     };
   }
-  if ($('ordBtn')) $('ordBtn').onclick = () => { if (!names.length) return alert('Add the candidates in Set-up first.'); if (interview.order.length && !confirm('Pick a new order?')) return; interview = { order: shuffle(names), at: 0 }; store.set('interview', interview); render(); };
+  if ($('ordBtn')) $('ordBtn').onclick = () => { if (!names.length) return alert('Add the candidates in Set-up first.'); if (interview.order.length && !confirm('Pick a new order?')) return; interview = { order: shuffle(makePairs(names)), at: 0 }; store.set('interview', interview); render(); };
   if ($('nextInt')) $('nextInt').onclick = () => { interview.at = Math.min(interview.at + 1, interview.order.length); store.set('interview', interview); render(); };
   $('prevBtn').disabled = cur === 0; $('nextBtn').disabled = cur === SECTIONS.length - 1;
 }
