@@ -137,6 +137,7 @@ footer a{color:var(--navy)}
 <svg class="wave" viewBox="0 0 1080 36" preserveAspectRatio="none" aria-hidden="true"><path d="M0 0H1080V12C990 36 900 36 810 18S630 0 540 18 360 36 270 18 90 0 0 18Z" fill="#1D2D60"/></svg>
 <main>
 <form id="f" novalidate>
+ <div class="card" id="prefilled" style="display:none;background:#EAF7FC;font-weight:600">✓ We've filled in the details we already have from the application. Please check they're right, then complete the rest.</div>
  <section class="card">
   <h2><span class="num">1</span>About the candidate</h2>
   <div class="q" data-req="session"><span class="lbl">Selection Day <span class="req">*</span></span><div class="opts">
@@ -204,6 +205,14 @@ footer a{color:var(--navy)}
   const val = n => { const el = f.elements[n]; if (!el) return ''; if (el.type === 'checkbox') return el.checked; if (el.length && el[0] && el[0].type === 'radio') { const c = f.querySelector('input[name=' + n + ']:checked'); return c ? c.value : ''; } return (el.value || '').trim(); };
   const toggle = () => { $('medWrap').classList.toggle('hidden', val('medicalYN') !== 'Yes'); $('collWrap').classList.toggle('hidden', val('collection') !== 'Collected by someone else'); };
   f.addEventListener('change', toggle); toggle();
+  if (ref) {
+    fetch(APPS_SCRIPT_URL, { method: 'POST', body: JSON.stringify({ formType: 'consentPrefill', ref }) }).then(r => r.json()).then(o => {
+      if (!o.ok) return;
+      let n = 0;
+      ['first', 'last', 'dob', 'parentName', 'parentEmail', 'parentMobile'].forEach(k => { if (o[k] && !f.elements[k].value) { f.elements[k].value = o[k]; n++; } });
+      if (n) $('prefilled').style.display = 'block';
+    }).catch(() => {});
+  }
   const clear = e => { const box = e.target.closest('[data-req]'); if (box) box.classList.remove('invalid'); };
   f.addEventListener('input', clear); f.addEventListener('change', clear);
   f.addEventListener('submit', async e => {
