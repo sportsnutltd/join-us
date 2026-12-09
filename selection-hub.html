@@ -119,6 +119,13 @@ ol.top small{color:var(--muted);font-weight:700;font-size:.55em}
   <main id="stage"></main>
 </div>
 
+<div id="planBox" style="position:fixed;inset:0;background:rgba(29,45,96,.6);display:none;align-items:center;justify-content:center;z-index:30;padding:30px">
+  <div class="card" style="max-width:1000px;width:100%;max-height:90vh;overflow:auto">
+    <div class="row" style="justify-content:space-between;margin-bottom:6px"><div class="note" id="planWho"></div><button class="btn ghost" id="planClose">Close ✕</button></div>
+    <div class="challenge" id="planSit" style="font-size:clamp(18px,1.9vw,30px);text-transform:none;font-style:normal;margin-top:4px"></div>
+    <div id="planBody" style="font-size:clamp(18px,1.7vw,28px);line-height:1.4"></div>
+  </div>
+</div>
 <div id="setup"><div class="card">
   <h2>Set-up</h2>
   <p class="note">Do this before candidates arrive. Everything is saved on this laptop.</p>
@@ -280,7 +287,8 @@ function pairsHtml(sec, withCards){
   const cards = cardsBy[sec.id] || [];
   return '<div class="pairs" id="pairs">' + ps.map((g, i) =>
     '<div class="pair" style="background:' + COLOURS[i % COLOURS.length] + '"><div class="tag">' + (g.length === 3 ? 'Group' : 'Pair') + ' ' + (i+1) + ' · Tablet ' + (i+1) + '</div>' + g.map(esc).join(' &amp; ') +
-    (withCards && cards[i] ? '<div class="task">' + esc(cards[i]) + '</div>' : '') + '</div>').join('') + '</div>';
+    (withCards && cards[i] ? '<div class="task">' + esc(cards[i]) + '</div>' : '') +
+    (withCards && cards[i] && sec.deck === 'scen' ? '<button class="btn ghost planBtn" data-i="' + i + '" style="margin-top:8px;font-size:14px;padding:8px 12px">📋 Show their plan</button>' : '') + '</div>').join('') + '</div>';
 }
 function pickPairs(sec){
   if (names.length < 2) return alert('Add at least two candidates in Set-up first.');
@@ -380,7 +388,8 @@ function render(){
       timerHtml(sec) + '</div></div>';
   } else if (sec.kind === 'close'){
     h += '<div class="cols"><div><div class="challenge">Thank you for coming!</div><ul class="pts"><li>The selection process</li><li>Communication timeline</li><li>Possible outcomes: an Academy place, the reserve list, or an invitation to a future group</li><li>If you\'re offered a place…</li><li>The Academy begins in January 2027</li><li>Questions?</li></ul></div>' +
-      '<div class="pcol"><img class="photo" src="' + XIMG.medal + '" alt="A proud swimmer with his award" style="max-height:260px">' + '<div class="card"><h3 style="margin:0 0 8px;color:var(--red);font-style:italic;font-weight:900;text-transform:uppercase">What we hope you take away from today</h3><ul class="pts" style="font-size:clamp(16px,1.4vw,24px)"><li>Build confidence</li><li>Gain interview experience</li><li>Meet new, like-minded people</li><li>Learn more about coaching</li><li>Understand what makes a great role model</li><li>Step outside your comfort zone</li></ul></div></div></div>';
+      '<div class="pcol"><img class="photo" src="' + XIMG.medal + '" alt="A proud swimmer with his award" style="max-height:260px">' + '<div class="card"><h3 style="margin:0 0 8px;color:var(--red);font-style:italic;font-weight:900;text-transform:uppercase">What we hope you take away from today</h3><ul class="pts" style="font-size:clamp(16px,1.4vw,24px)"><li>Build confidence</li><li>Gain interview experience</li><li>Meet new, like-minded people</li><li>Learn more about coaching</li><li>Understand what makes a great role model</li><li>Step outside your comfort zone</li></ul></div></div></div>' +
+      '<div class="box" style="background:var(--pale);border-radius:18px;padding:16px 20px;margin-top:18px;font-size:clamp(18px,1.6vw,26px);font-weight:700">📝 Before you go: please fill in the quick feedback form on the tablets – one each, then pass the tablet on.</div>';
   }
   $('stage').innerHTML = h;
   if (sec.timer) wireTimer(sec);
@@ -398,6 +407,8 @@ function render(){
   if ($('ordBtn')) $('ordBtn').onclick = () => { if (!names.length) return alert('Add the candidates in Set-up first.'); if (interview.order.length && !confirm('Pick a new order?')) return; interview = { order: shuffle(makePairs(names)), at: 0 }; store.set('interview', interview); render(); };
   if ($('nextInt')) $('nextInt').onclick = () => { interview.at = Math.min(interview.at + 1, interview.order.length); store.set('interview', interview); render(); };
   $('prevBtn').disabled = cur === 0; $('nextBtn').disabled = cur === SECTIONS.length - 1;
+  document.querySelectorAll('.planBtn').forEach(b => b.onclick = () => showPlan(sec, Number(b.dataset.i)));
+  pushState();
 }
 function go(i){ done[SECTIONS[cur].id] = true; store.set('done', done); cur = Math.max(0, Math.min(SECTIONS.length - 1, i)); store.set('cur', cur); $('stage').scrollTop = 0; render(); }
 $('prevBtn').onclick = () => go(cur - 1);
@@ -442,6 +453,31 @@ $('resetPairs').onclick = () => { if (!confirm('Clear all pairs, cards, intervie
   ['pairsBy','cardsBy','usedCards','interview','done','cur'].forEach(k => store.set(k, ({pairsBy,cardsBy,usedCards,interview,done,cur})[k]));
   $('setupMsg').className = 'msg good'; $('setupMsg').textContent = 'Cleared.'; render(); };
 $('resetCards').onclick = () => { $('sSkills').value = DEFAULT_SKILLS.join('\n'); $('sScen').value = DEFAULT_SCEN.join('\n'); $('setupMsg').className = 'msg'; $('setupMsg').textContent = 'Default cards restored – press Save.'; };
+
+// tablets follow the hub
+let lastPushed = '';
+function pushState(){
+  if (!pin) return;
+  const sec = SECTIONS[cur];
+  const body = { formType: 'sdSetState', pin, session, section: sec.id, deck: sec.deck || '', cards: sec.kind === 'cards' ? (cardsBy[sec.id] || []) : [] };
+  const sig = JSON.stringify(body); if (sig === lastPushed) return; lastPushed = sig;
+  post(body).then(o => { if (!o || !o.ok) lastPushed = ''; }).catch(() => { lastPushed = ''; });
+}
+setInterval(() => { lastPushed = ''; pushState(); }, 60000);   // re-send each minute in case a tablet missed it
+function showPlan(sec, i){
+  const sit = (cardsBy[sec.id] || [])[i], g = (pairsBy[sec.id] || [])[i] || [];
+  $('planWho').textContent = (g.length === 3 ? 'Group ' : 'Pair ') + (i + 1) + ' · ' + g.join(' & ');
+  $('planSit').textContent = sit || '';
+  $('planBody').innerHTML = '<p class="note">Loading…</p>';
+  $('planBox').style.display = 'flex';
+  post({ formType: 'sdPlans', session }).then(o => {
+    const p = (o.plans || []).filter(x => x.tablet === i + 1 && x.situation === sit).pop();
+    $('planBody').innerHTML = p ? [['What would you do first?', p.first], ['What would you say?', p.say], ['Who would you tell?', p.tell]]
+      .map(([h, v]) => '<h3 style="color:var(--red);font-style:italic;font-weight:900;margin:16px 0 4px">' + h + '</h3><div style="font-weight:600">' + (esc(v) || '<span class="note">–</span>') + '</div>').join('')
+      : '<p class="note" style="font-size:20px">No plan saved yet from Tablet ' + (i + 1) + '.</p>';
+  }).catch(() => { $('planBody').innerHTML = '<p class="msg bad">Can\'t reach the internet.</p>'; });
+}
+$('planClose').onclick = () => { document.getElementById('planBox').style.display = 'none'; };
 
 render();
 if (!names.length) openSetup();
