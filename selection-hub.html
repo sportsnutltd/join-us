@@ -154,12 +154,13 @@ table.ints tr.past td:not(.r){opacity:.45;text-decoration:line-through}
     <div><label for="sPin">PIN (from the Apps Script)</label><input id="sPin" inputmode="numeric" autocomplete="off"></div>
     <div><label for="sStart">Start time</label><input id="sStart" type="time" value="15:00"></div>
     <div><label for="sPool">Poolside Observation must start at <span class="note">(when the swimmers arrive)</span></label><input id="sPool" type="time"></div>
-    <div><label for="sInt">Interviewers <span class="note">(separate with commas)</span></label><input id="sInt" value="Mark, Charlotte, Rebekah"></div>
     <div><label for="sSess">Selection Day</label><select id="sSess"><option value="d1">Sunday 13 December 2026</option><option value="d2">Sunday 3 January 2027</option></select></div>
   </div>
   <label for="sNames">Candidates (one per line)</label>
   <div class="row" style="margin-bottom:8px"><button class="btn ghost" id="loadNames" type="button">Load from the applications sheet</button><span class="msg" id="loadMsg"></span></div>
   <textarea id="sNames" placeholder="Loads everyone who said they're coming. Remove anyone who doesn't turn up, or add a name."></textarea>
+  <label for="sInt">Who interviews whom <span class="note">– loads from the "Interviewer" column of the sheet. One line per interviewer, e.g. <i>Mark: Amy B., Ben A., Cat C.</i></span></label>
+  <textarea id="sInt" style="min-height:90px" placeholder="Mark: &#10;Charlotte: &#10;Rebekah: "></textarea>
   <div class="grid2">
     <div><label for="sSkills">Skill Cards <span class="note">– from the sheet</span></label><textarea id="sSkills" readonly style="background:#F4F6FA"></textarea></div>
     <div><label for="sScen">Scenarios <span class="note">– from the sheet</span></label><textarea id="sScen" readonly style="background:#F4F6FA"></textarea></div>
@@ -250,7 +251,18 @@ let cardsBy = store.get('cardsBy', {});        // section id -> [card per pair]
 let usedCards = store.get('usedCards', {});    // deck -> [cards used]
 let interview = store.get('interview', { rounds: [], at: -1 });
 if (!Array.isArray(interview.rounds)) interview = { rounds: [], at: -1 };   // older pairs-style order
-let interviewers = store.get('interviewers', ['Mark', 'Charlotte', 'Rebekah']);
+let intGroups = store.get('intGroups', [{ who: 'Mark', c: [] }, { who: 'Charlotte', c: [] }, { who: 'Rebekah', c: [] }]);
+const groupsText = g => g.map(x => x.who + ': ' + x.c.join(', ')).join('\n');
+function parseGroups(t){
+  const g = []; t.split('\n').forEach(l => { const m = /^\s*([^:]+):(.*)$/.exec(l); if (m && m[1].trim()) g.push({ who: m[1].trim(), c: m[2].split(',').map(x => x.trim()).filter(Boolean) }); });
+  return g.length ? g : [{ who: 'Mark', c: [] }, { who: 'Charlotte', c: [] }, { who: 'Rebekah', c: [] }];
+}
+// each interviewer's own candidates (anyone not given an interviewer goes to whoever has fewest)
+function interviewLists(){
+  const lists = intGroups.map(g => ({ who: g.who, c: g.c.filter(n => names.indexOf(n) >= 0) }));
+  names.filter(n => !lists.some(l => l.c.indexOf(n) >= 0)).forEach(n => lists.slice().sort((a, b) => a.c.length - b.c.length)[0].c.push(n));
+  return lists;
+}
 let done = store.get('done', {});
 
 /* ---------------- timer ---------------- */
@@ -505,7 +517,7 @@ function render(){
     h += ch + '<div class="cols"><div>' + pts + '<div class="row"><button class="btn red" id="pickBtn">🔀 Pick pairs</button><button class="btn green" id="revBtn">' + (revealed ? '🙈 Hide words' : '👀 Reveal words') + '</button><button class="btn" id="topBtn">' + (showTop ? '☁ Show word cloud' : '🏆 Show top 10') + '</button><button class="btn" id="byBtn">' + (showBy ? '☁ Show word cloud' : '👥 Words by pair') + '</button><button class="btn ghost" id="clearW">Clear words</button><span class="note" id="wCount"></span><span class="msg bad" id="wErr"></span></div>' +
       '<div id="pairsWrap">' + pairsHtml(sec, false) + '</div><div class="card" style="margin-top:16px"><div id="cloud"></div></div></div><div class="pcol">' + pimg + timerHtml(sec) + '</div></div>';
   } else if (sec.kind === 'interviews'){
-    const R = interview.rounds, ivs = interviewers.length ? interviewers : ['Interviewer'];
+    const R = interview.rounds, ivs = interview.who && interview.who.length ? interview.who : intGroups.map(g => g.who);
     const ipts = '<ul class="pts"><li>' + esc(sec.points[0]) + '</li><li>One-to-one interviews with ' + esc(ivs.length > 1 ? ivs.slice(0, -1).join(', ') + ' and ' + ivs[ivs.length - 1] : ivs[0]) +
       (R.length ? ' – ' + R.length + ' round' + (R.length === 1 ? '' : 's') + ' of ' + sec.timer + ' minutes' : '') + '</li></ul>';
     const tbl = R.length ? '<table class="ints"><tr><th style="background:none"></th>' + ivs.map(n => '<th>' + esc(n) + '</th>').join('') + '</tr>' +
@@ -536,9 +548,10 @@ function render(){
   if ($('ordBtn')) $('ordBtn').onclick = () => {
     if (!names.length) return alert('Add the candidates in Set-up first.');
     if (interview.rounds.length && !confirm('Pick a new interview order?')) return;
-    const k = Math.max(1, interviewers.length), s = shuffle(names), rounds = [];
-    for (let i = 0; i < s.length; i += k) rounds.push(s.slice(i, i + k));
-    interview = { rounds, at: 0 }; store.set('interview', interview); render();
+    // who interviews whom is fixed in advance – only the order within each interviewer's list is shuffled
+    const lists = interviewLists().map(l => ({ who: l.who, c: shuffle(l.c) })), n = Math.max(...lists.map(l => l.c.length)), rounds = [];
+    for (let r = 0; r < n; r++) rounds.push(lists.map(l => l.c[r] || ''));
+    interview = { rounds, at: 0, who: lists.map(l => l.who) }; store.set('interview', interview); render();
   };
   if ($('nextInt')) $('nextInt').onclick = () => { interview.at = Math.min(interview.at + 1, interview.rounds.length); store.set('interview', interview); render(); };
   $('prevBtn').disabled = cur === 0; $('nextBtn').disabled = cur === SECTIONS.length - 1;
@@ -561,7 +574,7 @@ document.addEventListener('keydown', e => {
 
 /* ---------------- set-up ---------------- */
 function openSetup(){
-  $('sPin').value = pin; $('sSess').value = session; $('sStart').value = startAt; $('sPool').value = poolAt; $('sInt').value = interviewers.join(', '); $('sNames').value = names.join('\n');
+  $('sPin').value = pin; $('sSess').value = session; $('sStart').value = startAt; $('sPool').value = poolAt; $('sInt').value = groupsText(intGroups); $('sNames').value = names.join('\n');
   $('sSkills').value = skills.join('\n'); $('sScen').value = scen.join('\n'); $('setupMsg').textContent = ''; $('loadMsg').textContent = '';
   $('setup').classList.add('show');
 }
@@ -572,7 +585,7 @@ $('saveSetup').onclick = () => {
   pin = $('sPin').value.trim(); session = $('sSess').value; names = Array.from(new Set(lines($('sNames').value)));
   store.set('pin', pin); store.set('session', session); store.set('names', names);
   startAt = $('sStart').value || '15:00'; poolAt = $('sPool').value || ''; store.set('startAt', startAt); store.set('poolAt', poolAt);
-  interviewers = $('sInt').value.split(',').map(x => x.trim()).filter(Boolean); store.set('interviewers', interviewers);
+  intGroups = parseGroups($('sInt').value); store.set('intGroups', intGroups);
   loadCards();
   $('setupMsg').className = 'msg good'; $('setupMsg').textContent = 'Saved – ' + names.length + ' candidates.';
   setTimeout(() => $('setup').classList.remove('show'), 600); render();
@@ -582,7 +595,13 @@ $('loadNames').onclick = () => {
   $('loadMsg').className = 'msg'; $('loadMsg').textContent = 'Loading…';
   post({ formType: 'sdCandidates', pin: p, session: s }).then(o => {
     if (!o.ok){ $('loadMsg').className = 'msg bad'; $('loadMsg').textContent = o.error === 'pin' ? 'That PIN isn\'t right.' : 'Couldn\'t load the names.'; return; }
-    $('sNames').value = o.names.join('\n'); $('loadMsg').className = 'msg good'; $('loadMsg').textContent = o.names.length + ' coming on ' + o.label + '. Press Save.';
+    $('sNames').value = o.names.join('\n');
+    if (o.interviewer){
+      const g = parseGroups($('sInt').value).map(x => ({ who: x.who, c: [] }));
+      o.names.forEach((n, i) => { const w = o.interviewer[i]; if (!w) return; let x = g.find(y => y.who.toLowerCase() === w.toLowerCase()); if (!x) { x = { who: w, c: [] }; g.push(x); } x.c.push(n); });
+      $('sInt').value = groupsText(g);
+    }
+    $('loadMsg').className = 'msg good'; $('loadMsg').textContent = o.names.length + ' coming on ' + o.label + '. Press Save.';
   }).catch(() => { $('loadMsg').className = 'msg bad'; $('loadMsg').textContent = 'Can\'t reach the internet.'; });
 };
 $('resetPairs').onclick = () => { if (!confirm('Clear all pairs, cards, interview order and progress, ready for a fresh Selection Day?')) return;
