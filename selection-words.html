@@ -183,10 +183,17 @@ label.l{display:block;font-weight:800;margin:14px 0 6px}
     $('waitS').textContent = (sec === 'skill' || sec === 'scen') ? 'Your card will appear here once Mark has dealt the cards.' : 'Look at the big screen – Mark will tell you when to use the tablet.';
     show('vWait', 'Selection Day');
   }
+  // when Mark presses "Clear words" on the hub, empty this tablet's list too
+  function checkCleared(c){
+    if (typeof c !== 'number') return;
+    const k = 'cleared_' + $('sess').value, seen = Number(get(k, '-1'));
+    if (seen < 0){ set(k, String(c)); return; }   // first time on this tablet: just remember it
+    if (c > seen){ set(k, String(c)); list = []; draw(); $('msg').className = 'msg'; $('msg').textContent = ''; }
+  }
   async function poll(){
     try {
       const r = await fetch(APPS_SCRIPT_URL, { method: 'POST', body: JSON.stringify({ formType: 'sdState', session: $('sess').value }) });
-      const o = await r.json(); if (o && o.ok){ state = o.state; apply(); }
+      const o = await r.json(); if (o && o.ok){ state = o.state; checkCleared(o.cleared); apply(); }
     } catch(e){}
   }
   apply(); poll(); setInterval(poll, 5000);
